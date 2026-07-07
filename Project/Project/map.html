@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ParkNest — Find Parking</title>
+
+<!-- Leaflet CSS -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<!-- Leaflet Routing Machine CSS -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css"/>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap');
+
+:root {
+  --brand-1: #667eea;
+  --brand-2: #764ba2;
+  --green:   #11998e;
+  --green2:  #38ef7d;
+  --red:     #ee0979;
+  --orange:  #ff6a00;
+  --glass:   rgba(255,255,255,.92);
+  --shadow:  0 8px 32px rgba(0,0,0,.18);
+  --radius:  18px;
+}
+
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  font-family: 'Outfit', sans-serif;
+  background: linear-gradient(135deg, var(--brand-1) 0%, var(--brand-2) 100%);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ─── TOP NAV ─── */
+.topbar {
+  background: var(--glass);
+  backdrop-filter: blur(16px);
+  padding: 14px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-shadow: 0 4px 20px rgba(0,0,0,.12);
+  flex-wrap: wrap;
+  z-index: 900;
+}
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.topbar-brand img {
+  width: 40px; height: 40px;
+}
+.topbar-brand .title {
+  font-size: 22px;
+  font-weight: 800;
+  background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.topbar-brand .sub {
+  font-size: 11px;
+  color: #999;
+  font-weight: 500;
+}
+.topbar-actions {
+  display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+}
+.pill-btn {
+  padding: 9px 20px;
+  border: none; border-radius: 30px;
+  font-size: 13px; font-weight: 700;
+  cursor: pointer; transition: all .25s;
+  font-family: 'Outfit', sans-serif;
+}
+.pill-btn.primary {
+  background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
+  color: white;
+}
+.pill-btn.danger {
+  background: linear-gradient(135deg, var(--red), var(--orange));
+  color: white;
+}
+.pill-btn.ghost {
+  background: transparent;
+  border: 2px solid var(--brand-1);
+  color: var(--brand-1);
+}
+.pill-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,.18); }
+
+/* ─── LAYOUT ─── */
+.layout {
+  display: flex;
+  flex: 1;
+  gap: 0;
+  padding: 16px;
+  gap: 14px;
+  min-height: 0;
+  height: calc(100vh - 72px);
+}
+
+/* ─── SIDEBAR ─── */
+.sidebar {
+  width: 340px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.sidebar::-webkit-scrollbar { width: 4px; }
+.sidebar::-webkit-scrollbar-thumb { background: rgba(255,255,255,.4); border-radius: 4px; }
+
+.card {
+  background: var(--glass);
+  backdrop-filter: blur(12px);
+  border-radius: var(--radius);
+  padding: 18px;
+  box-shadow: var(--shadow);
+}
+.card-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #888;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  margin-bottom: 12px;
+}
+
+/* Status bar */
+.status-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.dot {
+  width: 9px; height: 9px;
+  border-radius: 50%;
+  animation: pulse 2s infinite;
+}
+.dot.green  { background: #28a745; }
+.dot.orange { background: #fd7e14; }
+.dot.red    { background: #dc3545; }
+@keyframes pulse { 0%,100%{opacity:1}50%{opacity:.4} }
+
+/* Search */
+.search-wrap {
+  position: relative;
+}
+.search-input {
+  width: 100%;
+  padding: 11px 16px 11px 38px;
+  border: 2px solid #e5e5e5;
+  border-radius: 12px;
+  font-size: 14px;
+  font-family: 'Outfit', sans-serif;
+  transition: border .2s;
+  background: white;
+}
+.search-input:focus { outline: none; border-color: var(--brand-1); }
+.search-icon {
+  position: absolute;
+  left: 12px; top: 50%;
+  transform: translateY(-50%);
+  font-size: 15px;
+  color: #aaa;
+}
+
+/* Slots summary pills */
+.pills-row {
+  display: flex; gap: 8px; flex-wrap: wrap;
+}
+.mini-pill {
+  padding: 5px 13px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.mini-pill.avail { background: #d4f7ec; color: #0a5c43; }
+.mini-pill.occup { background: #ffe0e0; color: #7c1e1e; }
+.mini-pill.total { background: #e8ecff; color: #2b3a8a; }
+
+/* Parking list */
+.parking-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 340px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.parking-list::-webkit-scrollbar { width: 4px; }
+.parking-list::-webkit-scrollbar-thumb { background: #ddd; border-radius: 4px; }
+
+.parking-item {
+  background: white;
+  border-radius: 12px;
+  padding: 13px 15px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: all .22s;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.parking-item:hover, .parking-item.selected {
+  border-color: var(--brand-1);
+  box-shadow: 0 4px 18px rgba(102,126,234,.2);
+  transform: translateX(3px);
+}
+.parking-item.selected { background: #f3f5ff; }
+
+.slot-icon {
+  width: 44px; height: 44px;
+  border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px;
+  flex-shrink: 0;
+}
+.slot-icon.free    { background: linear-gradient(135deg,#11998e,#38ef7d); }
+.slot-icon.partial { background: linear-gradient(135deg,#f7971e,#ffd200); }
+.slot-icon.full    { background: linear-gradient(135deg,#ee0979,#ff6a00); }
+
+.slot-info { flex: 1; min-width: 0; }
+.slot-name { font-size: 14px; font-weight: 700; color: #222; }
+.slot-addr { font-size: 11px; color: #888; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slot-meta { display: flex; gap: 6px; margin-top: 5px; flex-wrap: wrap; }
+.badge {
+  font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 10px;
+}
+.badge.green  { background: #d4f7ec; color: #0a5c43; }
+.badge.orange { background: #fff3cd; color: #664d03; }
+.badge.red    { background: #ffe0e0; color: #7c1e1e; }
+.badge.blue   { background: #e8ecff; color: #2b3a8a; }
+.badge.gray   { background: #f0f0f0; color: #555; }
+
+.slot-distance { font-size: 11px; font-weight: 700; color: var(--brand-1); flex-shrink: 0; text-align: right; }
+
+/* Direction panel */
+.dir-panel {
+  background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
+  border-radius: var(--radius);
+  padding: 18px;
+  color: white;
+  position: relative;
+  overflow: hidden;
+}
+.dir-panel::before {
+  content: '🧭';
+  position: absolute;
+  right: -10px; bottom: -10px;
+  font-size: 80px;
+  opacity: .1;
+}
+.dir-panel .dir-title { font-size: 13px; font-weight: 700; opacity: .8; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 8px; }
+.dir-panel .dir-dest  { font-size: 16px; font-weight: 700; margin-bottom: 12px; }
+.dir-stats { display: flex; gap: 16px; }
+.dir-stat label { font-size: 11px; opacity: .75; display: block; }
+.dir-stat span  { font-size: 20px; font-weight: 800; font-family: 'Space Mono', monospace; }
+.dir-btn {
+  margin-top: 12px; width: 100%;
+  padding: 11px; background: white;
+  color: var(--brand-1); border: none; border-radius: 12px;
+  font-size: 13px; font-weight: 700; cursor: pointer;
+  font-family: 'Outfit', sans-serif;
+  transition: all .2s;
+}
+.dir-btn:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(0,0,0,.2); }
+.dir-panel.hidden { display: none; }
+
+/* Map container */
+.map-wrap {
+  flex: 1;
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  position: relative;
+  min-height: 300px;
+}
+#map {
+  width: 100%;
+  height: 100%;
+}
+
+/* Map overlay controls */
+.map-overlay {
+  position: absolute;
+  top: 14px; right: 14px;
+  z-index: 500;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.map-ctrl-btn {
+  background: white;
+  border: none;
+  border-radius: 10px;
+  width: 42px; height: 42px;
+  font-size: 18px;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(0,0,0,.2);
+  transition: all .2s;
+  display: flex; align-items: center; justify-content: center;
+}
+.map-ctrl-btn:hover { transform: scale(1.1); background: var(--brand-1); }
+
+/* Toast */
+.toast {
+  position: fixed; bottom: 24px; left: 50%;
+  transform: translateX(-50%) translateY(80px);
+  background: #222; color: white;
+  padding: 13px 26px; border-radius: 30px;
+  font-size: 13px; font-weight: 600;
+  box-shadow: 0 8px 30px rgba(0,0,0,.25);
+  z-index: 9999; opacity: 0;
+  transition: all .4s cubic-bezier(.34,1.56,.64,1);
+  white-space: nowrap;
+}
+.toast.show    { opacity: 1; transform: translateX(-50%) translateY(0); }
+.toast.success { background: linear-gradient(135deg,#11998e,#38ef7d); }
+.toast.info    { background: linear-gradient(135deg,#667eea,#764ba2); }
+
+/* Legend */
+.legend { display: flex; gap: 12px; flex-wrap: wrap; }
+.leg-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #555; font-weight: 600; }
+.leg-dot { width: 12px; height: 12px; border-radius: 3px; }
+.leg-dot.green  { background: linear-gradient(135deg,#11998e,#38ef7d); }
+.leg-dot.orange { background: linear-gradient(135deg,#f7971e,#ffd200); }
+.leg-dot.red    { background: linear-gradient(135deg,#ee0979,#ff6a00); }
+.leg-dot.blue   { background: linear-gradient(135deg,#667eea,#764ba2); }
+
+/* Loading overlay */
+.loading-overlay {
+  position: fixed; inset: 0;
+  background: linear-gradient(135deg,#667eea,#764ba2);
+  display: flex; align-items: center; justify-content: center;
+  flex-direction: column; gap: 16px;
+  z-index: 9998;
+  transition: opacity .5s;
+}
+.loading-overlay.fade-out { opacity: 0; pointer-events: none; }
+.loading-spinner {
+  width: 52px; height: 52px;
+  border: 5px solid rgba(255,255,255,.3);
+  border-top-color: white;
+  border-radius: 50%;
+  animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-overlay p { color: white; font-size: 15px; font-weight: 600; opacity: .9; }
+
+/* Mobile */
+@media (max-width: 768px) {
+  .layout { flex-direction: column; height: auto; padding: 10px; }
+  .sidebar { width: 100%; }
+  .map-wrap { height: 55vh; }
+  .parking-list { max-height: 200px; }
+}
+</style>
+</head>
+<body>
+
+<!-- Loading overlay -->
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="loading-spinner"></div>
+  <p>Locating you…</p>
+</div>
+
+<!-- TOP NAV -->
+<div class="topbar">
+  <div class="topbar-brand">
+    <img src="parknest-logo.png" alt="ParkNest">
+    <div>
+      <div class="title">ParkNest</div>
+      <div class="sub">Find Parking Near You</div>
+    </div>
+  </div>
+  <div class="topbar-actions">
+    <div class="status-bar">
+      <div class="dot green" id="locDot"></div>
+      <span id="locStatus">Getting location…</span>
+    </div>
+    <button class="pill-btn ghost" onclick="window.location.href='home.html'">← Dashboard</button>
+    <button class="pill-btn danger" onclick="clearRoute()">✕ Clear Route</button>
+  </div>
+</div>
+
+<!-- MAIN LAYOUT -->
+<div class="layout">
+
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+
+    <!-- Summary -->
+    <div class="card">
+      <div class="card-title">Parking Overview</div>
+      <div class="pills-row">
+        <div class="mini-pill total" id="statTotal">— Total</div>
+        <div class="mini-pill avail" id="statAvail">— Free</div>
+        <div class="mini-pill occup" id="statOccup">— Full</div>
+      </div>
+    </div>
+
+    <!-- Search -->
+    <div class="card">
+      <div class="search-wrap">
+        <span class="search-icon">🔍</span>
+        <input type="text" class="search-input" id="searchInput"
+               placeholder="Search parking area…" oninput="filterList()">
+      </div>
+    </div>
+
+    <!-- Legend -->
+    <div class="card">
+      <div class="card-title">Map Legend</div>
+      <div class="legend">
+        <div class="leg-item"><div class="leg-dot blue"></div>Your Location</div>
+        <div class="leg-item"><div class="leg-dot green"></div>Available</div>
+        <div class="leg-item"><div class="leg-dot orange"></div>Partial</div>
+        <div class="leg-item"><div class="leg-dot red"></div>Full</div>
+      </div>
+    </div>
+
+    <!-- Directions panel (hidden until selected) -->
+    <div class="dir-panel hidden" id="dirPanel">
+      <div class="dir-title">🧭 Navigation</div>
+      <div class="dir-dest" id="dirDest">—</div>
+      <div class="dir-stats">
+        <div class="dir-stat"><label>Distance</label><span id="dirDist">—</span></div>
+        <div class="dir-stat"><label>Est. Time</label><span id="dirTime">—</span></div>
+      </div>
+      <button class="dir-btn" onclick="openGoogleMaps()">Open in Google Maps 🗺</button>
+    </div>
+
+    <!-- Parking list -->
+    <div class="card" style="flex:1;padding-bottom:10px;">
+      <div class="card-title">Nearby Parking</div>
+      <div class="parking-list" id="parkingList">
+        <div style="text-align:center;color:#bbb;padding:20px;">Loading…</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- MAP -->
+  <div class="map-wrap">
+    <div id="map"></div>
+    <div class="map-overlay">
+      <button class="map-ctrl-btn" title="My Location" onclick="goToMyLocation()">📍</button>
+      <button class="map-ctrl-btn" title="Show All"    onclick="fitAllMarkers()">🗺</button>
+      <button class="map-ctrl-btn" title="Refresh"     onclick="refreshData()">🔄</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- Leaflet JS -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<!-- Leaflet Routing Machine -->
+<script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.min.js"></script>
+
+<script>
+// ══════════════════════════════════════════════════════
+//   PARKNEST MAP ENGINE
+// ══════════════════════════════════════════════════════
+
+let map, userMarker, userLatLng, routingControl;
+let allParkingData = [];
+let selectedParking = null;
+let selectedGoogleDest = null;
+
+// ══════════════════════════════════════════════════════
+//   FLASK API CONNECTION  (same server as home.js)
+// ══════════════════════════════════════════════════════
+
+const API = 'http://localhost:5000/api';
+
+// ─── YOUR PARKING LOT COORDINATES ───────────────────
+// Set these to the real GPS location of your parking lot.
+// All individual slots will share this pin on the map.
+// Example: Dehradun ISBT area → lat: 30.3165, lng: 78.0322
+const LOT_LAT = 30.3165;   // ← change to your parking lot latitude
+const LOT_LNG = 78.0322;   // ← change to your parking lot longitude
+
+// ─── Load real slot data from Flask /api/status ───
+async function loadRealParkingData() {
+  try {
+    const res  = await fetch(`${API}/status`);
+    const data = await res.json();
+    if (!data.success) return null;
+
+    // Group all slots into one parking-lot entry on the map
+    const slots  = data.slots || [];
+    const free   = slots.filter(s => s.status === 'free').length;
+    const total  = slots.length;
+
+    // Return a single map pin representing your whole parking lot,
+    // plus individual entries so the sidebar list shows each slot.
+    const lotEntry = {
+      id:        'LOT_MAIN',
+      name:      'ParkNest Parking',
+      address:   `${free} of ${total} slots available`,
+      lat:       LOT_LAT,
+      lng:       LOT_LNG,
+      total:     total,
+      available: free,
+      occupied:  total - free,
+      rate:      50,
+    };
+
+    // Also create one sidebar entry per individual slot
+    // (they all share the same lat/lng — same physical location)
+    const slotEntries = slots.map(slot => ({
+      id:        'P' + slot.slot_id,
+      name:      'Slot ' + slot.slot_id,
+      address:   slot.booked_by ? '🚗 ' + slot.booked_by : 'Open — ready to book',
+      lat:       LOT_LAT + (Math.random() * 0.0002 - 0.0001), // tiny jitter so pins don't stack
+      lng:       LOT_LNG + (Math.random() * 0.0002 - 0.0001),
+      total:     1,
+      available: slot.status === 'free' ? 1 : 0,
+      occupied:  slot.status === 'free' ? 0 : 1,
+      rate:      50,
+    }));
+
+    return [lotEntry, ...slotEntries];
+  } catch (e) {
+    return null; // server offline → fallback to demo data
+  }
+}
+
+// ─── Demo / offline fallback data ───────────────────
+// Used when Flask server is not running.
+function generateDemoData(centerLat, centerLng) {
+  const lots = [
+    { id: 'P1', name: 'City Centre Parking',   address: 'Main Market Road',          offsetLat:  0.006, offsetLng:  0.004, total: 40, available: 28 },
+    { id: 'P2', name: 'Mall Basement Parking', address: 'Shopping Complex, Sector 2', offsetLat: -0.004, offsetLng:  0.007, total: 80, available:  5 },
+    { id: 'P3', name: 'Railway Station Lot',   address: 'Near Platform 1 Gate',       offsetLat:  0.009, offsetLng: -0.003, total: 60, available: 30 },
+    { id: 'P4', name: 'Hospital Zone Parking', address: 'Civil Hospital Campus',      offsetLat: -0.007, offsetLng: -0.005, total: 30, available:  0 },
+    { id: 'P5', name: 'Tech Park Parking',     address: 'IT Hub Sector 9',            offsetLat:  0.012, offsetLng:  0.009, total: 100,available: 74 },
+    { id: 'P6', name: 'Bus Stand Parking',     address: 'ISBT Gate 3',                offsetLat: -0.010, offsetLng:  0.011, total: 50, available: 18 },
+    { id: 'P7', name: 'Garden View Parking',   address: 'City Park Entrance',         offsetLat:  0.003, offsetLng: -0.008, total: 25, available: 20 },
+    { id: 'P8', name: 'Old Town Multi-Level',  address: 'Heritage Street',            offsetLat: -0.002, offsetLng:  0.013, total: 120,available: 45 },
+  ];
+  return lots.map(lot => ({
+    ...lot,
+    lat:      centerLat + lot.offsetLat + (Math.random() * 0.002 - 0.001),
+    lng:      centerLng + lot.offsetLng + (Math.random() * 0.002 - 0.001),
+    occupied: lot.total - lot.available,
+    rate:     50,
+  }));
+}
+
+// ─── Status helpers ───
+function slotStatus(p) {
+  const pct = p.available / p.total;
+  if (p.available === 0) return 'full';
+  if (pct < 0.25)        return 'partial';
+  return 'free';
+}
+
+function statusLabel(s) {
+  return { free: 'Available', partial: 'Limited', full: 'Full' }[s];
+}
+
+function statusBadgeClass(s) {
+  return { free: 'green', partial: 'orange', full: 'red' }[s];
+}
+
+// ─── Distance (Haversine) ───
+function haversine(lat1, lng1, lat2, lng2) {
+  const R = 6371e3, φ1 = lat1*Math.PI/180, φ2 = lat2*Math.PI/180;
+  const Δφ = (lat2-lat1)*Math.PI/180, Δλ = (lng2-lng1)*Math.PI/180;
+  const a = Math.sin(Δφ/2)**2 + Math.cos(φ1)*Math.cos(φ2)*Math.sin(Δλ/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+function fmtDist(m) {
+  return m < 1000 ? `${Math.round(m)}m` : `${(m/1000).toFixed(1)}km`;
+}
+
+function fmtTime(m) {
+  // Approx walking ~4km/h, driving ~30km/h
+  const mins = Math.round(m / 1000 / 30 * 60);
+  return mins < 1 ? '<1min' : `~${mins}min`;
+}
+
+// ─── Marker icons ───
+function makeIcon(status, isSelected) {
+  const colors = {
+    free:    ['#11998e','#38ef7d'],
+    partial: ['#f7971e','#ffd200'],
+    full:    ['#ee0979','#ff6a00'],
+  };
+  const [c1, c2] = colors[status] || colors.free;
+  const size = isSelected ? 40 : 34;
+  const border = isSelected ? 'border:3px solid #fff;' : '';
+  const svg = `
+    <svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size+10}" viewBox="0 0 40 50">
+      <defs>
+        <linearGradient id="g${status}" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" style="stop-color:${c1}"/>
+          <stop offset="100%" style="stop-color:${c2}"/>
+        </linearGradient>
+      </defs>
+      <circle cx="20" cy="18" r="17" fill="url(#g${status})" stroke="white" stroke-width="${isSelected?3:2}"/>
+      <text x="20" y="23" text-anchor="middle" font-family="Outfit,sans-serif" font-weight="800" font-size="14" fill="white">P</text>
+      <polygon points="13,32 27,32 20,44" fill="url(#g${status})"/>
+      ${isSelected ? '<circle cx="20" cy="18" r="20" fill="none" stroke="white" stroke-width="2" opacity="0.5"/>' : ''}
+    </svg>`;
+  return L.divIcon({
+    html: `<div style="${border}">${svg}</div>`,
+    iconSize: [size, size+10],
+    iconAnchor: [size/2, size+10],
+    popupAnchor: [0, -(size+10)],
+    className: '',
+  });
+}
+
+function makeUserIcon() {
+  const svg = `
+    <svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44">
+      <circle cx="22" cy="22" r="18" fill="url(#ug)" stroke="white" stroke-width="3"/>
+      <circle cx="22" cy="22" r="24" fill="none" stroke="#667eea" stroke-width="2" opacity="0.4"/>
+      <defs>
+        <linearGradient id="ug" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" style="stop-color:#667eea"/>
+          <stop offset="100%" style="stop-color:#764ba2"/>
+        </linearGradient>
+      </defs>
+      <text x="22" y="27" text-anchor="middle" font-size="18" fill="white">📍</text>
+    </svg>`;
+  return L.divIcon({
+    html: svg,
+    iconSize: [44,44], iconAnchor: [22,22],
+    popupAnchor: [0,-22], className: '',
+  });
+}
+
+// ─── Map init ───
+async function initMap(lat, lng) {
+  map = L.map('map', { zoomControl: true }).setView([lat, lng], 15);
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© <a href="https://openstreetmap.org">OpenStreetMap</a> contributors',
+    maxZoom: 19,
+  }).addTo(map);
+
+  // User marker
+  userLatLng = [lat, lng];
+  userMarker = L.marker([lat, lng], { icon: makeUserIcon(), zIndexOffset: 1000 })
+    .addTo(map)
+    .bindPopup('<div style="font-family:Outfit,sans-serif;font-weight:700;font-size:14px;color:#667eea">📍 Your Location</div>');
+
+  // Try real Flask data first, fall back to demo data if server is offline
+  const realData = await loadRealParkingData();
+  if (realData && realData.length) {
+    allParkingData = realData;
+    showToast('✅ Live data loaded from server', 'success');
+  } else {
+    allParkingData = generateDemoData(lat, lng);
+    showToast('⚠️ Server offline — showing demo data', '');
+  }
+  renderMarkers();
+  renderList();
+  updateStats();
+
+  // Hide loading
+  setTimeout(() => {
+    document.getElementById('loadingOverlay').classList.add('fade-out');
+    setTimeout(() => document.getElementById('loadingOverlay').remove(), 600);
+  }, 600);
+
+  document.getElementById('locStatus').textContent = 'Location found';
+  document.getElementById('locDot').className = 'dot green';
+}
+
+// ─── Markers ───
+let parkingMarkers = {};
+
+function renderMarkers() {
+  // Remove old markers
+  Object.values(parkingMarkers).forEach(m => m.remove());
+  parkingMarkers = {};
+
+  allParkingData.forEach(p => {
+    const st = slotStatus(p);
+    const isSelected = selectedParking && selectedParking.id === p.id;
+    const m = L.marker([p.lat, p.lng], { icon: makeIcon(st, isSelected) })
+      .addTo(map)
+      .bindPopup(buildPopupHtml(p), { maxWidth: 260 });
+
+    m.on('click', () => selectParking(p));
+    parkingMarkers[p.id] = m;
+  });
+}
+
+function buildPopupHtml(p) {
+  const st = slotStatus(p);
+  const pct = Math.round((p.available/p.total)*100);
+  return `
+    <div style="font-family:Outfit,sans-serif;min-width:200px">
+      <div style="font-weight:800;font-size:15px;margin-bottom:4px">${p.name}</div>
+      <div style="font-size:12px;color:#888;margin-bottom:8px">${p.address}</div>
+      <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+        <span style="background:${st==='free'?'#d4f7ec':st==='partial'?'#fff3cd':'#ffe0e0'};
+                     color:${st==='free'?'#0a5c43':st==='partial'?'#664d03':'#7c1e1e'};
+                     padding:2px 9px;border-radius:10px;font-size:11px;font-weight:700">
+          ${statusLabel(st)}
+        </span>
+        <span style="background:#e8ecff;color:#2b3a8a;padding:2px 9px;border-radius:10px;font-size:11px;font-weight:700">
+          ${p.available}/${p.total} free
+        </span>
+      </div>
+      <div style="background:#f5f5f5;border-radius:6px;height:6px;margin-bottom:8px">
+        <div style="width:${pct}%;height:100%;border-radius:6px;background:${st==='free'?'#11998e':st==='partial'?'#f7971e':'#ee0979'}"></div>
+      </div>
+      <div style="font-size:12px;color:#555;margin-bottom:10px">₹${p.rate}/hr</div>
+      <button onclick="selectParking(window._pdata['${p.id}'])"
+              style="width:100%;padding:8px;background:linear-gradient(135deg,#667eea,#764ba2);
+                     color:white;border:none;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;
+                     font-family:Outfit,sans-serif">
+        🧭 Get Directions
+      </button>
+    </div>`;
+}
+
+// Expose data for popup buttons
+window._pdata = {};
+
+function updateStats() {
+  const total = allParkingData.length;
+  const avail = allParkingData.filter(p => p.available > 0).length;
+  const full  = allParkingData.filter(p => p.available === 0).length;
+  document.getElementById('statTotal').textContent = `${total} Total`;
+  document.getElementById('statAvail').textContent = `${avail} Free`;
+  document.getElementById('statOccup').textContent = `${full} Full`;
+  allParkingData.forEach(p => window._pdata[p.id] = p);
+}
+
+// ─── Parking list ───
+let filteredData = [];
+
+function renderList(data) {
+  const list = document.getElementById('parkingList');
+  const items = data || allParkingData;
+  filteredData = items;
+
+  if (!items.length) {
+    list.innerHTML = '<div style="text-align:center;color:#bbb;padding:20px;">No results</div>';
+    return;
+  }
+
+  // Sort by distance if user location known
+  let sorted = [...items];
+  if (userLatLng) {
+    sorted.sort((a,b) => haversine(userLatLng[0],userLatLng[1],a.lat,a.lng) -
+                         haversine(userLatLng[0],userLatLng[1],b.lat,b.lng));
+  }
+
+  list.innerHTML = sorted.map(p => {
+    const st = slotStatus(p);
+    const dist = userLatLng ? fmtDist(haversine(userLatLng[0],userLatLng[1],p.lat,p.lng)) : '';
+    const isSelected = selectedParking && selectedParking.id === p.id;
+    return `
+      <div class="parking-item${isSelected?' selected':''}" id="li_${p.id}" onclick="selectParking(window._pdata['${p.id}'])">
+        <div class="slot-icon ${st}">🅿️</div>
+        <div class="slot-info">
+          <div class="slot-name">${p.name}</div>
+          <div class="slot-addr">${p.address}</div>
+          <div class="slot-meta">
+            <span class="badge ${statusBadgeClass(st)}">${statusLabel(st)}</span>
+            <span class="badge blue">${p.available}/${p.total} free</span>
+            <span class="badge gray">₹${p.rate}/hr</span>
+          </div>
+        </div>
+        <div class="slot-distance">${dist}</div>
+      </div>`;
+  }).join('');
+}
+
+function filterList() {
+  const q = document.getElementById('searchInput').value.toLowerCase();
+  if (!q) { renderList(); return; }
+  renderList(allParkingData.filter(p =>
+    p.name.toLowerCase().includes(q) || p.address.toLowerCase().includes(q)
+  ));
+}
+
+// ─── Select parking & route ───
+function selectParking(p) {
+  selectedParking = p;
+  selectedGoogleDest = [p.lat, p.lng];
+
+  // Re-render markers to highlight
+  renderMarkers();
+  renderList(filteredData.length ? filteredData : undefined);
+
+  // Update direction panel
+  const dist = userLatLng
+    ? haversine(userLatLng[0],userLatLng[1],p.lat,p.lng) : 0;
+  document.getElementById('dirPanel').classList.remove('hidden');
+  document.getElementById('dirDest').textContent = p.name;
+  document.getElementById('dirDist').textContent = fmtDist(dist);
+  document.getElementById('dirTime').textContent = fmtTime(dist);
+
+  // Draw route
+  drawRoute(p.lat, p.lng);
+
+  // Close any open popups then open this one
+  map.closePopup();
+  setTimeout(() => {
+    parkingMarkers[p.id]?.openPopup();
+    map.setView([p.lat, p.lng], 16, { animate: true });
+  }, 200);
+
+  showToast(`🧭 Directions to ${p.name}`, 'info');
+}
+
+function drawRoute(destLat, destLng) {
+  if (!userLatLng) { showToast('Location not available yet', ''); return; }
+
+  if (routingControl) {
+    map.removeControl(routingControl);
+    routingControl = null;
+  }
+
+  routingControl = L.Routing.control({
+    waypoints: [
+      L.latLng(userLatLng[0], userLatLng[1]),
+      L.latLng(destLat, destLng),
+    ],
+    routeWhileDragging: false,
+    addWaypoints: false,
+    show: false,           // hide turn-by-turn text box
+    fitSelectedRoutes: true,
+    lineOptions: {
+      styles: [
+        { color: '#764ba2', weight: 6, opacity: .25 },
+        { color: '#667eea', weight: 4, opacity: .9,
+          dashArray: null },
+      ]
+    },
+    createMarker: () => null, // use our own markers
+  }).addTo(map);
+
+  // Hide routing control container
+  routingControl.on('routesfound', () => {
+    document.querySelectorAll('.leaflet-routing-container').forEach(el => el.style.display='none');
+  });
+}
+
+function clearRoute() {
+  if (routingControl) { map.removeControl(routingControl); routingControl = null; }
+  selectedParking = null;
+  document.getElementById('dirPanel').classList.add('hidden');
+  renderMarkers();
+  renderList();
+  showToast('Route cleared', '');
+}
+
+// ─── Map controls ───
+function goToMyLocation() {
+  if (!userLatLng) { showToast('Location not found yet', ''); return; }
+  map.setView(userLatLng, 15, { animate: true });
+  userMarker?.openPopup();
+}
+
+function fitAllMarkers() {
+  if (!allParkingData.length) return;
+  const bounds = allParkingData.map(p => [p.lat, p.lng]);
+  if (userLatLng) bounds.push(userLatLng);
+  map.fitBounds(bounds, { padding: [30, 30] });
+}
+
+async function refreshData() {
+  if (!userLatLng) return;
+  const realData = await loadRealParkingData();
+  if (realData && realData.length) {
+    allParkingData = realData;
+    showToast('🔄 Live data refreshed!', 'success');
+  } else {
+    showToast('⚠️ Server offline — data unchanged', '');
+  }
+  allParkingData.forEach(p => window._pdata[p.id] = p);
+  renderMarkers();
+  renderList();
+  updateStats();
+}
+
+// ─── Google Maps fallback ───
+function openGoogleMaps() {
+  if (!selectedGoogleDest || !userLatLng) return;
+  const [dLat, dLng] = selectedGoogleDest;
+  const [oLat, oLng] = userLatLng;
+  const url = `https://www.google.com/maps/dir/${oLat},${oLng}/${dLat},${dLng}/@${dLat},${dLng},15z/data=!3m1!4b1`;
+  window.open(url, '_blank');
+}
+
+// ─── Toast ───
+function showToast(msg, type) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `toast ${type}`;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3200);
+}
+
+// ─── Geolocation ───
+const DEFAULT = { lat: 30.3165, lng: 78.0322 }; // Dehradun fallback
+
+function startLocation() {
+  if (!navigator.geolocation) {
+    initMap(DEFAULT.lat, DEFAULT.lng);
+    document.getElementById('locStatus').textContent = 'Using default location';
+    document.getElementById('locDot').className = 'dot orange';
+    return;
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      initMap(pos.coords.latitude, pos.coords.longitude);
+      // Live updates
+      navigator.geolocation.watchPosition(pos => {
+        userLatLng = [pos.coords.latitude, pos.coords.longitude];
+        userMarker?.setLatLng(userLatLng);
+      }, null, { enableHighAccuracy: true, maximumAge: 10000 });
+    },
+    () => {
+      showToast('📍 Using default location (Dehradun)', '');
+      initMap(DEFAULT.lat, DEFAULT.lng);
+      document.getElementById('locStatus').textContent = 'Default location';
+      document.getElementById('locDot').className = 'dot orange';
+    },
+    { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+  );
+}
+
+// ─── Login guard (same as home.js) ───────────────────
+if (sessionStorage.getItem('loggedIn') !== 'true') {
+  window.location.href = 'login.html';
+}
+
+startLocation();
+
+// ─── Live polling — syncs map every 2 s with Flask server ────────────────
+// Matches the POLL_INTERVAL in home.js so both pages stay in sync.
+setInterval(async () => {
+  if (!allParkingData.length) return;
+  const realData = await loadRealParkingData();
+  if (realData && realData.length) {
+    allParkingData = realData;
+    allParkingData.forEach(p => window._pdata[p.id] = p);
+    renderMarkers();
+    renderList();
+    updateStats();
+  }
+}, 2000);
+</script>
+</body>
+</html>

@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ParkNest - Smart Parking Portal</title>
+    <link rel="stylesheet" href="home.css">
+    <style>
+        /* ── Extra styles for new modals & components ── */
+
+        .slot-vehicle {
+            font-size: 9px;
+            opacity: 0.85;
+            margin-top: 2px;
+            word-break: break-all;
+        }
+
+        /* Toast */
+        .toast {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%) translateY(80px);
+            background: #333;
+            color: #fff;
+            padding: 14px 28px;
+            border-radius: 30px;
+            font-size: 14px;
+            font-weight: 600;
+            box-shadow: 0 8px 30px rgba(0,0,0,.25);
+            z-index: 9999;
+            opacity: 0;
+            transition: all .4s cubic-bezier(.34,1.56,.64,1);
+            max-width: 90vw;
+            text-align: center;
+        }
+        .toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+        .toast-success { background: linear-gradient(135deg,#11998e,#38ef7d); }
+        .toast-error   { background: linear-gradient(135deg,#ee0979,#ff6a00); }
+
+        /* Ticket modal */
+        .ticket {
+            background: linear-gradient(135deg,#667eea,#764ba2);
+            border-radius: 15px;
+            padding: 25px;
+            color: white;
+            margin: 20px 0;
+        }
+        .ticket-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(255,255,255,.2);
+            font-size: 14px;
+        }
+        .ticket-row:last-child { border: none; }
+        .ticket-row label { opacity: .8; }
+        .ticket-row span  { font-weight: 700; }
+        .ticket-total {
+            font-size: 28px;
+            font-weight: 800;
+            text-align: center;
+            margin-top: 15px;
+        }
+
+        /* History modal */
+        #historyModal .modal-content { max-width: 620px; max-height: 80vh; overflow-y: auto; }
+        .history-item {
+            background: #f9f9f9;
+            border-radius: 12px;
+            padding: 15px;
+            margin-bottom: 12px;
+            border-left: 4px solid #ccc;
+        }
+        .history-item.active   { border-color: #11998e; }
+        .history-item.completed{ border-color: #667eea; }
+        .history-header {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            margin-bottom: 8px;
+            flex-wrap: wrap;
+        }
+        .history-slot { font-size: 16px; font-weight: 700; color: #333; }
+        .history-id   { font-size: 12px; color: #999; flex: 1; }
+        .history-badge {
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 700;
+        }
+        .history-badge.active    { background:#d4edda; color:#155724; }
+        .history-badge.completed { background:#cce5ff; color:#004085; }
+        .history-details {
+            display: flex;
+            gap: 15px;
+            font-size: 13px;
+            color: #555;
+            flex-wrap: wrap;
+        }
+        .release-btn {
+            margin-top: 10px;
+            padding: 7px 18px;
+            background: linear-gradient(135deg,#ee0979,#ff6a00);
+            color: white;
+            border: none;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all .3s;
+        }
+        .release-btn:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(238,9,121,.3); }
+
+        /* Last updated badge */
+        .last-updated {
+            font-size: 12px;
+            color: #999;
+            margin-top: 6px;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+
+    <!-- ── HEADER ── -->
+    <div class="header">
+        <div class="header-left">
+            <div style="display:flex;align-items:center;gap:15px;">
+                <img src="parknest-logo.png" alt="ParkNest Logo" style="width:50px;height:50px;">
+                <div>
+                    <h1>ParkNest</h1>
+                    <p>Find. Secure. Belong.</p>
+                </div>
+            </div>
+        </div>
+
+        <div id="connectionStatus" class="connection-status disconnected">
+            <div class="status-dot"></div>
+            <span>Connecting…</span>
+        </div>
+
+        <div class="user-profile" onclick="showProfile()">
+            <div class="user-avatar">U</div>
+            <div>
+                <div style="font-size:14px;font-weight:600;" class="user-name-display">User</div>
+                <div style="font-size:11px;opacity:.9;">View Profile</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── STATS ROW ── -->
+    <div class="stats-row">
+        <div class="stat-card total">
+            <div class="stat-label">Total Slots</div>
+            <div class="stat-number" id="totalSlots">—</div>
+        </div>
+        <div class="stat-card available">
+            <div class="stat-label">Available</div>
+            <div class="stat-number" id="availableSlots">—</div>
+        </div>
+        <div class="stat-card occupied">
+            <div class="stat-label">Occupied</div>
+            <div class="stat-number" id="occupiedSlots">—</div>
+        </div>
+    </div>
+
+    <!-- ── MAIN GRID ── -->
+    <div class="main-grid">
+
+        <!-- Parking Slots -->
+        <div class="parking-section">
+            <div class="section-header">
+                <div>
+                    <div class="section-title">Live Parking Status</div>
+                    <div class="last-updated" id="lastUpdated">Waiting for data…</div>
+                </div>
+                <div class="view-toggle">
+                    <button class="toggle-btn active" onclick="showAllSlots()">All</button>
+                    <button class="toggle-btn"        onclick="showAvailableOnly()">Available</button>
+                    <button class="toggle-btn"        onclick="showOccupiedOnly()">Occupied</button>
+                </div>
+            </div>
+            <div class="slots-grid" id="slotsGrid">
+                <div style="grid-column:1/-1;text-align:center;color:#bbb;padding:40px;">
+                    Connecting to server…
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="quick-actions">
+            <div class="action-card">
+                <div class="action-title">🅿️ Book a Slot</div>
+                <div class="action-desc">Reserve a parking spot instantly</div>
+                <button class="action-btn book" onclick="openBookingModal()">Book Now</button>
+            </div>
+            <div class="action-card">
+                <div class="action-title">🔓 Release Slot</div>
+                <div class="action-desc">Check out & free your slot</div>
+                <button class="action-btn bill" onclick="openReleaseModal()">Release</button>
+            </div>
+            <div class="action-card">
+                <div class="action-title">💳 Generate Bill</div>
+                <div class="action-desc">Calculate parking charges (₹50/hr)</div>
+                <button class="action-btn history" onclick="openBillModal()">Calculate</button>
+            </div>
+            <div class="action-card">
+                <div class="action-title">📊 Booking History</div>
+                <div class="action-desc">View all your bookings</div>
+                <button class="action-btn book" style="background:linear-gradient(135deg,#4facfe,#00f2fe)"
+                        onclick="showBookings()">View History</button>
+            </div>
+            <div class="action-card">
+                <div class="action-title">🗺️ Find on Map</div>
+                <div class="action-desc">See nearby parking slots on live map</div>
+                <button class="action-btn book" style="background:linear-gradient(135deg,#11998e,#38ef7d)"
+                        onclick="window.location.href='map.html'">Open Map</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── FOOTER ── -->
+    <div class="footer">
+        <button class="logout-btn" onclick="logout()">🚪 Log Out</button>
+        <div class="footer-text">© 2025 ParkNest. All rights reserved.</div>
+    </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     MODALS
+══════════════════════════════════════ -->
+
+<!-- Booking Modal -->
+<div class="modal" id="bookingModal">
+    <div class="modal-content">
+        <div class="modal-header">🅿️ Book a Parking Slot</div>
+        <div class="form-group">
+            <label class="form-label">Select Slot</label>
+            <select class="form-input" id="slotSelect"></select>
+        </div>
+        <div class="form-group">
+            <label class="form-label">Vehicle Number</label>
+            <input type="text" class="form-input" id="vehicleNumber" placeholder="e.g. DL01AB1234">
+        </div>
+        <div class="form-group">
+            <label class="form-label">Duration (hours)</label>
+            <input type="number" class="form-input" id="duration" value="1" min="1" max="24">
+        </div>
+        <div class="modal-actions">
+            <button class="modal-btn secondary" onclick="closeModal('bookingModal')">Cancel</button>
+            <button class="modal-btn primary"   onclick="confirmBooking()">Confirm Booking</button>
+        </div>
+    </div>
+</div>
+
+<!-- Booking Ticket Modal -->
+<div class="modal" id="ticketModal">
+    <div class="modal-content">
+        <div class="modal-header">🎫 Booking Confirmed!</div>
+        <div class="ticket">
+            <div class="ticket-row"><label>Slot</label><span id="ticketSlot">—</span></div>
+            <div class="ticket-row"><label>Booking ID</label><span id="ticketId">—</span></div>
+            <div class="ticket-row"><label>Vehicle</label><span id="ticketVehicle">—</span></div>
+            <div class="ticket-row"><label>Duration</label><span id="ticketDuration">—</span></div>
+            <div class="ticket-row"><label>Booked At</label><span id="ticketTime">—</span></div>
+            <div class="ticket-total" id="ticketAmount">₹0</div>
+        </div>
+        <p style="font-size:13px;color:#888;text-align:center;margin-bottom:15px;">
+            Save your Booking ID to release the slot later.
+        </p>
+        <div class="modal-actions">
+            <button class="modal-btn primary" onclick="closeModal('ticketModal')">Done</button>
+        </div>
+    </div>
+</div>
+
+<!-- Release Modal -->
+<div class="modal" id="releaseModal">
+    <div class="modal-content">
+        <div class="modal-header">🔓 Release Parking Slot</div>
+        <div class="form-group">
+            <label class="form-label">Enter Booking ID</label>
+            <input type="text" class="form-input" id="releaseBookingId"
+                   placeholder="e.g. A1B2C3D4" style="text-transform:uppercase">
+        </div>
+        <div class="modal-actions">
+            <button class="modal-btn secondary" onclick="closeModal('releaseModal')">Cancel</button>
+            <button class="modal-btn primary"   onclick="confirmRelease()">Release Slot</button>
+        </div>
+    </div>
+</div>
+
+<!-- Bill Modal -->
+<div class="modal" id="billModal">
+    <div class="modal-content">
+        <div class="modal-header">💳 Parking Bill Calculator</div>
+        <div class="form-group">
+            <label class="form-label">Parking Hours</label>
+            <input type="number" class="form-input" id="billHours" value="1" min="1">
+        </div>
+        <div class="form-group">
+            <label class="form-label">Rate per Hour</label>
+            <input type="text" class="form-input" value="₹50" disabled>
+        </div>
+        <div id="billResult" style="margin:20px 0;padding:20px;background:#f0f0f0;border-radius:10px;display:none;text-align:center;">
+            <div style="font-size:15px;margin-bottom:8px;color:#555;">Total Amount</div>
+            <div style="font-size:36px;font-weight:bold;color:#667eea;" id="totalAmount">₹0</div>
+        </div>
+        <div class="modal-actions">
+            <button class="modal-btn secondary" onclick="closeModal('billModal')">Close</button>
+            <button class="modal-btn primary"   onclick="calculateBill()">Calculate</button>
+        </div>
+    </div>
+</div>
+
+<!-- History Modal -->
+<div class="modal" id="historyModal">
+    <div class="modal-content">
+        <div class="modal-header">📊 Booking History</div>
+        <div id="bookingHistoryList"></div>
+        <div class="modal-actions" style="margin-top:10px;">
+            <button class="modal-btn primary" onclick="closeModal('historyModal')">Close</button>
+        </div>
+    </div>
+</div>
+
+<!-- Profile Modal -->
+<div class="modal" id="profileModal">
+    <div class="modal-content">
+        <div class="modal-header">👤 User Profile</div>
+        <div style="text-align:center;margin:20px 0;">
+            <div style="width:80px;height:80px;border-radius:50%;background:linear-gradient(135deg,#667eea,#764ba2);
+                        margin:0 auto 15px;display:flex;align-items:center;justify-content:center;
+                        color:white;font-size:32px;font-weight:bold;" class="user-avatar">U</div>
+            <div style="font-size:20px;font-weight:600;margin-bottom:5px;" class="user-name-display">User</div>
+        </div>
+        <div style="background:#f9f9f9;padding:15px;border-radius:10px;margin:20px 0;">
+            <div style="display:flex;justify-content:space-between;margin-bottom:10px;">
+                <span style="color:#666;">Total Bookings:</span>
+                <span style="font-weight:600;" id="totalBookings">0</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;">
+                <span style="color:#666;">Member Since:</span>
+                <span style="font-weight:600;">Jan 2025</span>
+            </div>
+        </div>
+        <div class="modal-actions">
+            <button class="modal-btn primary" onclick="closeModal('profileModal')">Close</button>
+        </div>
+    </div>
+</div>
+
+<script src="home.js"></script>
+<script>
+    setInterval(() => {
+        const ts = document.getElementById('lastUpdated');
+        if (ts && window.parkingData && window.parkingData.last_updated) {
+            ts.textContent = `Last updated: ${window.parkingData.last_updated}`;
+        }
+    }, 1000);
+</script>
+</body>
+</html>
